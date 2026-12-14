@@ -1,4 +1,5 @@
 #include "scene.h"
+#include <string.h>
 typedef struct {
     const int8_t *p;
     int size;
@@ -111,7 +112,8 @@ static inline __attribute__((always_inline)) void raster(
 #endif
             if (!local) {
                 plot(x,y,d,palette[(int)*p]);
-            } else if (zbuf[y][x] <= d) {
+            } else if ((local==1 || ((unsigned)x<ZW && (unsigned)y<ZH)) &&
+                       zbuf[y][x] <= d) {
                 zbuf[y][x] = d;
                 base[y*W+x] = palette[(int)*p];
 #ifdef AIRFRAME_CAPTURE
@@ -131,11 +133,12 @@ static inline __attribute__((always_inline)) void raster(
 static void FAST_CODE stamp(const Stack *sprite, const int8_t *p, int size,
                   const uint16_t *palette, Step spacing, int local)
 {
-    if (local) raster(sprite,p,size,palette,spacing,1);
+    if (local==1) raster(sprite,p,size,palette,spacing,1);
+    else if (local==2) raster(sprite,p,size,palette,spacing,2);
     else raster(sprite,p,size,palette,spacing,0);
 }
 
-void airframe(const Shot *s)
+static void project(const Shot *s,int scale,int pitch,bool flash)
 {
     const Step vertical = {0,-819,614};
 
@@ -147,6 +150,22 @@ void airframe(const Shot *s)
     lighting(s,palette);
     rotate(&body.forward, &body.right, s->yaw);
     rotate(&body.right, &body.up, s->bank*1024/360);
+    if (scale) {
+        // Rotate before projection. The top, side and end faces exchange
+        // visible pixels when turning; scale never stretches a finished image.
+        rotate(&body.forward,&body.up,pitch*1024/360);
+        Step *axes[]={&body.forward,&body.right,&body.up};
+        for (int i=0;i<3;++i) {
+            axes[i]->x=axes[i]->x*scale>>10;
+            axes[i]->y=axes[i]->y*scale>>10;
+        }
+        // A moving reflection on the ceramic panels indicates banking even
+        // at the top/bottom lane where the projected wing is foreshortened.
+        int sun=clampi((s->bank+12)/10,0,3);
+        for (int i=12;i<=17;++i) palette[i]=paint[clampi(i+sun,12,19)];
+        if (flash) for (int i=1;i<61;++i)
+            palette[i]=((palette[i]>>1)&0x7bef)+RGB(127,116,100);
+    }
     body.at = move(body.at, vertical, s->alt);
     int extra = (s->spread-256)*5;
     Step spacing = {body.up.x*extra>>8,body.up.y*extra>>8,body.up.d*extra>>8};
@@ -156,10 +175,19 @@ void airframe(const Shot *s)
     if (extra) view=(View){shell_open,sizeof(shell_open),pod_open,sizeof(pod_open)};
     else if (s->tilt) { view.motor=pod; view.motor_size=sizeof(pod); }
 #else
-    const View *selected = selection(s);
+    // The offline visibility table describes only the original camera.
+    // A freely banked pose can expose either side of any deck.
+    const View *selected = scale ? NULL : selection(s);
     int local = selected && zx==s->x-ZW/2 && zy==s->y-133 &&
                 (unsigned)zx<=W-ZW && (unsigned)zy<=H-ZH;
-    View view = selected ? *selected :
+    // Altitude is represented by a separate shadow in the chase camera.
+    // Every visible pixel fits inside the moving depth window. Keep the
+    // local bounds check for banks, extreme lanes and the exit to the right.
+    if (scale) local=2;
+    int yaw=((s->yaw+512)&1023)-512;
+    View view = scale && scale<900 && yaw>=-100 && yaw<=62 ?
+        (View){skin_body,sizeof(skin_body),skin_motor,sizeof(skin_motor)} :
+        selected ? *selected :
         extra ? (View){shell_open,sizeof(shell_open),pod_open,sizeof(pod_open)} :
                 (View){shell,sizeof(shell),pod,sizeof(pod)};
 #endif
@@ -187,3 +215,18 @@ void airframe(const Shot *s)
 #endif
     }
 }
+
+void airframe(const Shot *s)
+{
+    project(s,0,0,false);
+}
+
+#ifndef AIRFRAME_CAPTURE
+void combat_airframe(const Shot *s,int scale,int pitch,bool flash)
+{
+    zx=clampi(s->x-ZW/2,0,W-ZW);
+    zy=clampi(s->y-ZH/2,0,H-ZH);
+    memset(zbuf,0,sizeof zbuf);
+    project(s,scale,pitch,flash);
+}
+#endif

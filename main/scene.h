@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include <stdbool.h>
 #ifdef ESP_PLATFORM
 #include "esp_attr.h"
 // Keep the hot loops and their small, randomly accessed tables out of the
@@ -37,6 +38,8 @@ static inline void plot(int x,int y,int depth,uint16_t color) {
     fb[y][x]=color;
 }
 void airframe(const Shot *s);
+// Combat uses a dynamic local depth window and a Q10 projection scale.
+void combat_airframe(const Shot *s,int scale,int pitch,bool flash);
 void grove(int kind,int x,int y,int depth,int bend,int tick,int shade);
 // Optional board hook. Wait for DMA to release all rows below the exclusive limit.
 extern void (*scene_sync)(int exclusive_end);

@@ -111,7 +111,26 @@ static void test_keys(void) {
     assert(key_action(&keys, BSP_BTN_UP, BSP_BTN_PRESS, 10000001) == 1);
 }
 
+static void test_skip(void) {
+    key_guard_t keys = {.wait_release=true, .deadline_us=10000000};
+    assert(!intro_skip(&keys,BSP_BTN_OK,BSP_BTN_PRESS,0));
+    assert(!intro_skip(&keys,BSP_BTN_OK,BSP_BTN_LONG,500000));
+    assert(!intro_skip(&keys,BSP_BTN_OK,BSP_BTN_RELEASE,600000));
+    assert(!intro_skip(&keys,BSP_BTN_DOWN,BSP_BTN_PRESS,700000));
+    assert(!intro_skip(&keys,BSP_BTN_DOWN,BSP_BTN_RELEASE,800000));
+    assert(intro_skip(&keys,BSP_BTN_OK,BSP_BTN_PRESS,900000));
+    assert(!keys.ok_pressed);
+    assert(!key_action(&keys,BSP_BTN_OK,BSP_BTN_LONG,1400000));
+    assert(!key_action(&keys,BSP_BTN_OK,BSP_BTN_RELEASE,1500000));
+    assert(!key_action(&keys,BSP_BTN_OK,BSP_BTN_PRESS,1600000));
+    assert(key_action(&keys,BSP_BTN_OK,BSP_BTN_RELEASE,1700000)==3);
+    // Presses queued while the last frame was being displayed still belong to the intro.
+    assert(intro_skip(&keys,BSP_BTN_OK,BSP_BTN_PRESS,25999000));
+    assert(!key_action(&keys,BSP_BTN_OK,BSP_BTN_RELEASE,26040000));
+}
+
 int main(void) {
+    test_skip();
     test_panel();
     test_faults();
     test_keys();

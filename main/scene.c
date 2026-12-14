@@ -2,7 +2,7 @@
 #include "scene.h"
 
 _Alignas(4) uint16_t fb[H][W];
-uint8_t zbuf[ZH][ZW];
+_Alignas(4) uint8_t zbuf[ZH][ZW];
 int zx,zy;
 static const struct Plant {int16_t x,y,kind;} plants[]={
 #include "plants.inc"

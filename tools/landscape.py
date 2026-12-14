@@ -93,13 +93,35 @@ for x,y,k in grove:
             d=((i-w*.35)**2+2.2*(j-w*.15)**2)**.5/w
             shade=min(1,max(0,1.65-1.34*d+.3*noise(u/6,v/5)))
             data[v][u]=max(2,data[v][u]-round(14*shade))
+# Bake the short undergrowth into the indexed grass itself. It receives
+# the same cloud/shadow ramp as the ground. Taller blades are still bent
+# in real time. Keep all stone and stream indices untouched.
+under=[row[:] for row in data]
+rng=Random(1047)
+for y in range(5,height-2,2):
+    for x in range(2,width-3,2):
+        if rng.randrange(6)==0: continue
+        u=x+rng.randrange(2)
+        v=y+rng.randrange(2)
+        base=data[v][u]
+        if base>=64: continue
+        lean=round(1+sin(x/15+y/19)+rng.random()-.5)
+        for dx,dy,tint in [(0,0,-2),(lean//2,1,2),(lean,rng.choice((2,3,4)),rng.randrange(5,11))]:
+            if data[v-dy][u+dx]<64:
+                under[v-dy][u+dx]=max(1,min(63,base+tint))
+data=under
 with (main/'meadow_map.inc').open('w') as f:
     print('static FAST_DATA const int16_t banks[MAP_H][2]={',file=f)
     for a,b in banks: print('    {%d,%d},'%(a,b),file=f)
-    print('};\nstatic const uint8_t pigment[MAP_H][MAP_W]={',file=f)
-    for row in data:
+    # Row-major inside each 8x8 patch, so a single wind/light sample
+    # consumes a contiguous 64 bytes. Encode RGB565 palette byte offsets.
+    print('};\n_Alignas(64) static const uint8_t tiles[MAP_H/8][MAP_W/8][64]={',file=f)
+    for v in range(0,height,8):
         print(' {',file=f)
-        rows(f,row,40)
+        for u in range(0,width,8):
+            tile=[data[v+y][u+x]*2 for y in range(8) for x in range(8)]
+            assert all(0<=b<256 and b%2==0 for b in tile)
+            print('  {'+','.join(map(str,tile))+'},',file=f)
         print(' },',file=f)
     print('};',file=f)
     print('static FAST_DATA const struct Ring rings[1024]={',file=f)

@@ -19,6 +19,14 @@ run_static_checks() (
         "$test_dir/$name"
     }
     compile panel -Imain -Icomponents/bsp/src -Icomponents/bsp/include -Itests/bsp_stubs components/bsp/src/bsp_display_rounding.c
+    compile menu_motion -Imain main/menu_motion.c
+    compile camera -Imain main/{game,menu_motion,paint,flight,scene,terrain,airframe,grove,valley,sprites}.c
+    compile sound -Imain main/sound.c
+    compile game -Imain main/{game,flight,scene,terrain,airframe,grove}.c
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -O2 -Imain -Icomponents/bsp/src tools/arcade.c \
+        main/{game,menu_motion,paint,flight,scene,terrain,airframe,grove,valley,sprites,sound}.c \
+        components/bsp/src/bsp_display_rounding.c -o "$test_dir/campaign"
+    "$test_dir/campaign"
     compile meadow -Imain -Icomponents/bsp/src components/bsp/src/bsp_display_rounding.c main/{flight,scene,terrain,airframe,grove}.c
     compile bsp_display_rounding -Icomponents/bsp/src components/bsp/src/bsp_display_rounding.c
     compile bsp_button -Itests/bsp_stubs -Icomponents/bsp/include

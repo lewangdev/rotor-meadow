@@ -31,3 +31,13 @@ static inline int key_action(key_guard_t *state, bsp_btn_t button, bsp_btn_ev_t 
     }
     return 0;
 }
+
+// An accepted OK press skips immediately. Consume it here so its long and
+// release events cannot select the first item after the menu appears.
+static inline bool intro_skip(key_guard_t *state, bsp_btn_t button, bsp_btn_ev_t event,
+                              int64_t time_us) {
+    (void)key_action(state,button,event,time_us);
+    if (button!=BSP_BTN_OK || event!=BSP_BTN_PRESS || !state->ok_pressed) return false;
+    state->ok_pressed=false;
+    return true;
+}

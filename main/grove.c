@@ -4,7 +4,7 @@
 
 // The tube is built up from overlapping cross sections, from the tip
 // back to the hoop. It can hang vertically without opening pixel gaps.
-static void FAST_CODE windsock(int x, int y, int depth, int bend, int tick, int shade)
+static __attribute__((noinline)) void FAST_CODE windsock(int x, int y, int depth, int bend, int tick, int shade)
 {
     static const uint16_t cloth[2][2][5] = {
         {{RGB(74,24,42), RGB(146,30,35), RGB(218,43,29), RGB(255,76,45), RGB(255,154,95)},
@@ -76,6 +76,11 @@ static void FAST_CODE windsock(int x, int y, int depth, int bend, int tick, int 
     }
 }
 
+#if defined(__GNUC__) && !defined(__clang__) && defined(__riscv)
+// The RV32IMC has no vector unit. Keep these short spans inline without
+// GCC adding alignment / alias probes or converting the depth loop to memset.
+__attribute__((optimize("no-tree-vectorize","no-tree-loop-distribute-patterns")))
+#endif
 void FAST_CODE grove(int kind, int x, int y, int depth, int bend, int tick, int shade)
 {
     if (x < -42 || x >= W+42 || y < 0 || y >= H+80) return;
@@ -84,9 +89,10 @@ void FAST_CODE grove(int kind, int x, int y, int depth, int bend, int tick, int 
     // wins the entire span. The windsock and beacon can protrude by up
     // to 4 + ceil((5+3)*3/4) depth units, so retain the comparison for
     // nearby roots following one of these. Stale bounds only add work.
-    static int special_root = -1000;
+    static int special_root = -1000, special_x;
     if (kind == 8) {
         special_root = depth;
+        special_x = x;
         windsock(x, y, depth, bend, tick, shade);
         return;
     }
@@ -124,20 +130,43 @@ void FAST_CODE grove(int kind, int x, int y, int depth, int bend, int tick, int 
         int v = row - zy, u = dx - zx;
         if ((unsigned)v < ZH && u+n > 0 && u < ZW) {
             int z = depth + (3*h >> 2);
-            if (compare) {
+            // The sleeve extends at most 31 + 3 (flutter) + 5 (cloth)
+            // pixels sideways. Both special objects fit this interval.
+            if (compare && dx < special_x+42 && dx+n > special_x-42) {
                 for (int i=0; i<n; ++i) plot(dx+i, row, z, src[i]);
                 continue;
             }
             int a = u < 0 ? 0 : u;
             int b = u+n > ZW ? ZW : u+n;
-            memset(zbuf[v]+a, clampi(z+106,1,255), b-a);
+            uint8_t *p = zbuf[v]+a;
+            uint8_t val = clampi(z+106,1,255);
+            int count = b-a;
+            // Fill the two edges first. Their overlap with aligned words
+            // is harmless, and no store crosses a clipped span boundary.
+            if (count >= 8) {
+                uint32_t fill = val*0x01010101u;
+                p[0]=p[1]=p[2]=val;
+                p[count-1]=p[count-2]=p[count-3]=val;
+                int skip = (-(uintptr_t)p)&3;
+                uint8_t *word = __builtin_assume_aligned(p+skip,4);
+                uint8_t *last = p+count-4;
+                do {
+                    __builtin_memcpy(word,&fill,4);
+                    word+=4;
+                } while (word<=last);
+            } else {
+                do { *p++=val; } while (--count);
+            }
         }
         // These short, halfword-aligned runs are faster to copy on RV32
         // without the call and alignment checks of a general memcpy.
+        // Group loads so a store need not wait for the preceding load.
         uint16_t *dst = fb[row]+dx;
         while (n >= 8) {
-            dst[0]=src[0]; dst[1]=src[1]; dst[2]=src[2]; dst[3]=src[3];
-            dst[4]=src[4]; dst[5]=src[5]; dst[6]=src[6]; dst[7]=src[7];
+            uint16_t a=src[0], b=src[1], c=src[2], d=src[3];
+            dst[0]=a; dst[1]=b; dst[2]=c; dst[3]=d;
+            a=src[4]; b=src[5]; c=src[6]; d=src[7];
+            dst[4]=a; dst[5]=b; dst[6]=c; dst[7]=d;
             dst+=8;
             src+=8;
             n-=8;
@@ -146,6 +175,7 @@ void FAST_CODE grove(int kind, int x, int y, int depth, int bend, int tick, int 
     }
     if (kind == 10 && tick % 1300 < 220) {
         special_root = depth;
+        special_x = x;
         plot(x+10, y-40, depth+30, RGB(255,255,198));
         plot(x+11, y-40, depth+30, RGB(255,158,40));
         plot(x+10, y-39, depth+30, RGB(255,87,24));

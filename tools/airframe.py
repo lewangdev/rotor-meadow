@@ -232,6 +232,14 @@ def paint_motors():
             put(blade,x,y+off,0,1)
             put(blade,x,y+off,1,c)
 
+def skin(tiles, low=-2):
+    # Keep a two-pixel rim. The chase camera sees the upper and starboard
+    # faces of the hull. The tilting pods need a rim on every face. Close-ups
+    # and cinematic poses use separate tables.
+    neighbors = [(u,v,w) for u in range(-2,3) for v in range(low,3) for w in range(low,3)]
+    return {(x,y,z):ink for (x,y,z),ink in tiles.items()
+            if not all((x+u,y+v,z+w) in tiles for u,v,w in neighbors)}
+
 def pack(name, tiles, heading=None, spread=False):
     # A buried pixel which remains covered for any heading is never needed.
     # Keep a rim beneath each slice, enough for roll and foreshortening.
@@ -299,4 +307,5 @@ if __name__=='__main__':
         # Keep one complete, unpruned hull for any poses added later.
         # Only the host helper needs the eight conservative starting masks.
         out=common+pack('shell',hull)+subprocess.check_output([host], text=True)
+    out+=pack('skin_body',skin(hull,0))+pack('skin_motor',skin(motor))
     (main/'airframe.inc').write_text(out)

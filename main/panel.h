@@ -5,7 +5,7 @@
 #include "bsp_display_rounding.h"
 
 enum {
-    PANEL_WIDTH = 320, PANEL_HEIGHT = 240, PANEL_ROWS = 12,
+    PANEL_WIDTH = 320, PANEL_HEIGHT = 240, PANEL_ROWS = 24,
     PANEL_STRIP_BYTES = PANEL_WIDTH * PANEL_ROWS * 2,
 };
 _Static_assert(PANEL_HEIGHT % PANEL_ROWS == 0, "require whole DMA strips");
