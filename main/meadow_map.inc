@@ -1,4 +1,4 @@
-static const int16_t banks[MAP_H][2]={
+static FAST_DATA const int16_t banks[MAP_H][2]={
     {409,477},
     {409,479},
     {408,480},
@@ -9938,7 +9938,7 @@ static const uint8_t pigment[MAP_H][MAP_W]={
   28,29,27,28,28,26,27,30,28,27,24,24,27,27,30,30,27,24,22,24,21,25,25,30,29,26,23,26,25,24,26,22,21,26,28,28,24,23,25,24,
  },
 };
-static const struct Ring rings[1024]={
+static FAST_DATA const struct Ring rings[1024]={
     {87,-10,0},
     {87,-10,0},
     {87,-10,0},

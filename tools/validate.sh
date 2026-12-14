@@ -19,7 +19,7 @@ run_static_checks() (
         "$test_dir/$name"
     }
     compile panel -Imain -Icomponents/bsp/src -Icomponents/bsp/include -Itests/bsp_stubs components/bsp/src/bsp_display_rounding.c
-    compile meadow -Imain main/{flight,scene,terrain,airframe,grove}.c
+    compile meadow -Imain -Icomponents/bsp/src components/bsp/src/bsp_display_rounding.c main/{flight,scene,terrain,airframe,grove}.c
     compile bsp_display_rounding -Icomponents/bsp/src components/bsp/src/bsp_display_rounding.c
     compile bsp_button -Itests/bsp_stubs -Icomponents/bsp/include
     compile bsp_battery -Itests/battery_stubs -Itests/bsp_stubs -Icomponents/bsp/include

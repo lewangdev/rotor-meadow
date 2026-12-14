@@ -4,15 +4,29 @@
 #include <stdlib.h>
 #include "scene.h"
 #include "meadow.h"
+#include "panel.h"
 
 static uint16_t previous[H][W];
-static int sent;
-// This callback emulates DMA reading the old pixels. Nothing in the next
-// frame is allowed to touch a row before the callback has captured it.
+static panel_scan_t scan;
+static int in_flight=-1, completions;
+
+// A delayed read catches both early renderer writes and incorrect DMA ranges.
+// Keep previous[] independent of any mutations in panel_mask(fb).
+static int start_strip(int first) {
+    assert(in_flight<0 && first==scan.released);
+    panel_mask(fb,first,30);
+    in_flight=first;
+    return 0;
+}
+static int complete_strip(void) {
+    assert(in_flight>=0);
+    assert(!memcmp(&previous[in_flight],&fb[in_flight],PANEL_STRIP_BYTES));
+    in_flight=-1;
+    ++completions;
+    return 0;
+}
 static void scan_check(int end) {
-    assert(end>=sent && end<=H);
-    for(int i=sent;i<end;++i)assert(memcmp(fb[i],previous[i],sizeof fb[i])==0);
-    sent=end;
+    assert(panel_sync(&scan,end,start_strip,complete_strip)==0);
 }
 static unsigned fingerprint(const uint16_t *p){
     unsigned h=2166136261u;
@@ -77,11 +91,14 @@ int main(void){
     scene_sync=scan_check;
     for(unsigned i=0;i<780;++i){
         memcpy(previous,fb,sizeof fb);
-        sent=0;
+        for(int y=0;y<H;y+=PANEL_ROWS)panel_mask(previous,y,30);
+        scan=(panel_scan_t){0};
+        scan_check(0);
         meadow_step((i+1)*1000/30-i*1000/30);
         meadow_render(-1);
-        assert(sent==H);
+        assert(scan.released==H && in_flight<0);
     }
+    assert(completions==780*(H/PANEL_ROWS));
     scene_sync=NULL;
     assert(fingerprint(&fb[0][0])==first);
     puts("Flight, physical depth, timing, controls, 780-frame scan ownership: PASS");

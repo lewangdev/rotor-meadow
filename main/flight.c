@@ -2,7 +2,7 @@
 #include "meadow.h"
 #include "scene.h"
 
-const int16_t sine[1024]={
+FAST_DATA const int16_t sine[1024]={
 #include "sine.inc"
 };
 // Quarter-millisecond ticks preserve the fractional clock at 1/4 speed.

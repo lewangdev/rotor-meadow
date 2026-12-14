@@ -3,27 +3,90 @@
 #include "key_guard.h"
 #include "panel.h"
 
-static void test_panel(void) {
-    static _Alignas(4) uint16_t image[240 * 320];
-    static _Alignas(4) uint8_t strip[PANEL_STRIP_BYTES + 8];
+// Simulate a controller that consumes the actual framebuffer on completion,
+// not at submission. An early overwrite or byte swap changes the readback.
+static _Alignas(4) uint16_t image[240][320];
+static int pending, done, fault_row;
+static bool fail_submit;
+
+static uint16_t color(int x, int y) {
+    return (uint16_t)((x * 1877 + y * 239 + 1) | 1);
+}
+
+static void reset_panel(void) {
+    pending = fault_row = -1;
+    done = 0;
+    fail_submit = false;
     for (int y = 0; y < 240; ++y)
         for (int x = 0; x < 320; ++x)
-            image[y * 320 + x] = (uint16_t)((x * 1877 + y * 239 + 1) | 1);
+            image[y][x] = color(x, y);
+}
 
-    // Check every landscape pixel at its expected location on the wire,
-    // comparing against the BSP's independent single-pixel corner test.
-    for (int first = 0; first < 240; first += PANEL_ROWS) {
-        memset(strip, 0xa5, sizeof(strip));
-        panel_pack(strip + 4, image, first, 30);
-        assert(strip[3] == 0xa5 && strip[PANEL_STRIP_BYTES + 4] == 0xa5);
-        for (int y = first; y < first + PANEL_ROWS; ++y) {
-            for (int x = 0; x < 320; ++x) {
-                int i = 4 + 2 * ((y - first) * 320 + x);
-                uint16_t expected = bsp_display_pixel_outside_rounded_rect(x, y, 320, 240, 30)
-                                        ? 0 : image[y * 320 + x];
-                assert(strip[i] == expected >> 8);
-                assert(strip[i + 1] == (expected & 0xff));
-            }
+static int submit(int first) {
+    assert(pending == -1 && first == done && first + PANEL_ROWS <= 240);
+    assert(((uintptr_t)image[first] & 3) == 0);
+    panel_mask(image, first, 30);
+    pending = first;
+    return fail_submit && first == fault_row ? 1 : 0;
+}
+
+static int complete(void) {
+    assert(pending == done);
+    if (pending == fault_row) return 2;
+    for (int y = done; y < done + PANEL_ROWS; ++y) {
+        for (int x = 0; x < 320; ++x) {
+            uint16_t expected = bsp_display_pixel_outside_rounded_rect(x, y, 320, 240, 30)
+                                    ? 0 : color(x, y);
+            assert(image[y][x] == expected);
+        }
+    }
+    done += PANEL_ROWS;
+    pending = -1;
+    return 0;
+}
+
+static void test_panel(void) {
+    // A paused still is sent in full with no renderer running.
+    reset_panel();
+    panel_scan_t scan = {0};
+    assert(panel_sync(&scan, 240, submit, complete) == 0);
+    assert(done == 240 && pending == -1 && scan.released == 240);
+
+    // The first terrain swath is clipped according to the camera offset.
+    for (int first = 1; first <= 4; ++first) {
+        reset_panel();
+        scan = (panel_scan_t){0};
+        assert(panel_sync(&scan, 0, submit, complete) == 0);
+        assert(pending == 0 && done == 0);
+        for (int begin = 0; begin < 240;) {
+            int end = begin ? begin + 4 : first;
+            if (end > 240) end = 240;
+            assert(panel_sync(&scan, end, submit, complete) == 0);
+            assert(done >= end && done < end + PANEL_ROWS);
+            assert(pending == (done < 240 ? done : -1));
+            for (int y = begin; y < end; ++y)
+                memset(image[y], 0xee, sizeof(image[y]));
+            begin = end;
+        }
+        assert(panel_sync(&scan, 240, submit, complete) == 0);
+        assert(done == 240 && pending == -1);
+    }
+}
+
+static void test_faults(void) {
+    for (int submission = 0; submission <= 1; ++submission) {
+        for (int y = 0; y < 240; y += PANEL_ROWS) {
+            reset_panel();
+            fault_row = y;
+            fail_submit = submission;
+            panel_scan_t scan = {0};
+            int expected = submission ? 1 : 2;
+            assert(panel_sync(&scan, 240, submit, complete) == expected);
+            assert(scan.released == y && pending == y);
+            // Even if the link recovers, an uncertain transfer is terminal.
+            fault_row = -1;
+            assert(panel_sync(&scan, 240, submit, complete) == expected);
+            assert(scan.released == y && done == y && pending == y);
         }
     }
 }
@@ -50,7 +113,8 @@ static void test_keys(void) {
 
 int main(void) {
     test_panel();
+    test_faults();
     test_keys();
-    puts("Landscape panel and key actions: PASS");
+    puts("Panel mask, DMA ownership, fault handling and key actions: PASS");
     return 0;
 }

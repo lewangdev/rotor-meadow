@@ -40,11 +40,12 @@ void __wrap_grove(int a,int b,int c,int d,int e,int f,int g){
 void __wrap_airframe(const Shot *s){
     uint32_t b=count(); __real_airframe(s); t_plane+=count()-b;
 }
-static _Alignas(4) uint8_t buf[PANEL_STRIP_BYTES];
-__attribute__((noinline)) static void pack(void) {
+// Keep the historical panel_pack CSV column. Direct DMA now requires
+// only the in-place corner mask, with no per-pixel packing or byte swaps.
+__attribute__((noinline)) static void mask(void) {
     for(int y=0;y<PANEL_HEIGHT;y+=PANEL_ROWS) {
-        panel_pack(buf,&fb[0][0],y,30);
-        asm volatile(""::"r"(buf):"memory");
+        panel_mask(fb,y,30);
+        asm volatile(""::"r"(fb[y]):"memory");
     }
 }
 void run(void) {
@@ -58,7 +59,7 @@ void run(void) {
         scene_draw(&s);
         uint32_t draw=count()-b;
         b=count();
-        pack();
+        mask();
         uint32_t wire=count()-b;
         number(times[i],','); number(draw,','); number(t_terrain,','); number(t_grove,',');
         number(t_plane,','); number(draw-t_terrain-t_grove-t_plane,','); number(calls,',');

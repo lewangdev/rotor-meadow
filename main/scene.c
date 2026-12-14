@@ -98,7 +98,7 @@ static void petals(const Shot *s) {
         }
     }
 }
-void scene_draw(const Shot *s){
+void FAST_CODE scene_draw(const Shot *s){
     zx=s->x-ZW/2;
     zy=s->y-133;
     memset(zbuf,0,sizeof zbuf);

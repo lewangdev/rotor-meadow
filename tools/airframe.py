@@ -4,6 +4,9 @@ No model files, libraries or image inputs are required. Coordinates are in
 pixels, nose to the right. All drawing is done here, never at firmware startup.
 """
 from pathlib import Path
+from tempfile import TemporaryDirectory
+import subprocess
+import os
 from math import sqrt, sin, cos, pi
 
 # Dark blue ink, graphite, moss grey, warm ceramic, vermilion, ice glass.
@@ -268,17 +271,32 @@ if __name__=='__main__':
     out+='static const uint16_t paint[] = {\n'
     for c in colors: out+='    RGB('+','.join(str(v) for v in bytes.fromhex(c))+'),\n'
     out+='};\n'
-    for i in range(8):
-        heading=round(sin(i*pi/4)),round(cos(i*pi/4))
-        out+=pack('shell'+str(i), hull, heading)
-        out+=pack('flat'+str(i), motor, heading)
     out+=pack('shell_open', hull, spread=True)
     out+=pack('pod', motor)
     out+=pack('pod_open', motor, spread=True)
     out+=pack('rotor', blade)
     out+=pack('spinner', boss)
-    out+='static const struct { const int8_t *p; int size; const int8_t *motor; int motor_size; } views[] = {\n'
+    common=out
+    for i in range(8):
+        heading=round(sin(i*pi/4)),round(cos(i*pi/4))
+        out+=pack('shell'+str(i), hull, heading)
+        out+=pack('flat'+str(i), motor, heading)
+    out+='static const View views[] = {\n'
     for i in range(8):
         out+='    {shell%d,sizeof(shell%d),flat%d,sizeof(flat%d)},\n'%(i,i,i,i)
     out+='};\n'
-    (Path(__file__).resolve().parents[1]/'main'/'airframe.inc').write_text(out)
+    # Remove only pixels guaranteed to be hidden in a given range of views.
+    # Use the host compiler so that projection and rounding agree exactly.
+    tools=Path(__file__).resolve().parent
+    main=tools.parent/'main'
+    with TemporaryDirectory() as temp:
+        work=Path(temp)
+        (work/'airframe.inc').write_text(out)
+        (work/'airframe.c').write_text((main/'airframe.c').read_text())
+        host=work/'visibility'
+        subprocess.run([os.environ.get('HOST_CC','cc'), '-O3','-std=c11','-I',work,'-I',main,
+                        tools/'airframe_visibility.c', main/'flight.c','-o',host],check=True)
+        # Keep one complete, unpruned hull for any poses added later.
+        # Only the host helper needs the eight conservative starting masks.
+        out=common+pack('shell',hull)+subprocess.check_output([host], text=True)
+    (main/'airframe.inc').write_text(out)

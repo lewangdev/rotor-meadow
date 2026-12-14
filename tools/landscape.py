@@ -94,7 +94,7 @@ for x,y,k in grove:
             shade=min(1,max(0,1.65-1.34*d+.3*noise(u/6,v/5)))
             data[v][u]=max(2,data[v][u]-round(14*shade))
 with (main/'meadow_map.inc').open('w') as f:
-    print('static const int16_t banks[MAP_H][2]={',file=f)
+    print('static FAST_DATA const int16_t banks[MAP_H][2]={',file=f)
     for a,b in banks: print('    {%d,%d},'%(a,b),file=f)
     print('};\nstatic const uint8_t pigment[MAP_H][MAP_W]={',file=f)
     for row in data:
@@ -102,7 +102,7 @@ with (main/'meadow_map.inc').open('w') as f:
         rows(f,row,40)
         print(' },',file=f)
     print('};',file=f)
-    print('static const struct Ring rings[1024]={',file=f)
+    print('static FAST_DATA const struct Ring rings[1024]={',file=f)
     for i in range(1024):
         r=sqrt(i*8+4)
         # The interior is dark, and a raised golden rim catches the sunlight.

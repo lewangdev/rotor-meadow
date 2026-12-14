@@ -172,6 +172,7 @@ esp_err_t bsp_display_init(void) {
         .reset_gpio_num = BSP_LCD_RST,          // -1 → SWRESET 软复位
         .rgb_ele_order  = LCD_RGB_ELEMENT_ORDER_RGB,
         .bits_per_pixel = 16,
+        .data_endian    = LCD_RGB_DATA_ENDIAN_LITTLE,
     };
     e = esp_lcd_new_panel_st7789(s_io, &dev, &s_panel);
     if (e != ESP_OK) { ESP_LOGE(TAG, "面板创建失败: %s", esp_err_to_name(e)); goto fail; }

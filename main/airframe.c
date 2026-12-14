@@ -1,5 +1,44 @@
 #include "scene.h"
+typedef struct {
+    const int8_t *p;
+    int size;
+    const int8_t *motor;
+    int motor_size;
+} View;
+
 #include "airframe.inc"
+
+// Only orientation, bank, altitude and deck spacing affect internal visibility.
+// The folding blades and rotor caps always draw separately.
+static unsigned pose_key(const Shot *s)
+{
+    unsigned mode = s->spread > 256 ? s->spread - 256 + 49 : s->tilt;
+    return (((unsigned)s->yaw*17 + s->bank+8)*43 + s->alt)*512 + mode;
+}
+
+static unsigned sector(const Shot *s)
+{
+    unsigned mode = s->spread>256 ? 2 : s->tilt!=0;
+    return mode*16 + (((s->yaw+64)&1023)>>6);
+}
+
+#ifndef AIRFRAME_CAPTURE
+// Future edits to the flight path may introduce poses outside the table.
+static const View *selection(const Shot *s)
+{
+    if ((unsigned)s->yaw>=1024 || (unsigned)(s->bank+8)>16 ||
+        (unsigned)s->alt>42 || (unsigned)s->tilt>48 ||
+        (unsigned)(s->spread-256)>294 || (s->spread>256 && s->tilt)) return 0;
+    unsigned key=pose_key(s), first=0, end=sizeof(poses)/sizeof(*poses);
+    while (first<end) {
+        unsigned mid=(first+end)>>1;
+        if (poses[mid]<key) first=mid+1;
+        else if (poses[mid]>key) end=mid;
+        else return &trimmed[sector(s)];
+    }
+    return 0;
+}
+#endif
 
 // Screen-space basis in Q10. Each horizontal slice is a 2D sprite translated
 // by z*up, with its rows advancing by right and columns by forward.
@@ -32,26 +71,54 @@ static void lighting(const Shot *s, uint16_t *palette)
     }
 }
 
-static void stamp(const Stack *sprite, const int8_t *p, int size,
-                  const uint16_t *palette, Step spacing)
+static inline __attribute__((always_inline)) void raster(
+    const Stack *sprite, const int8_t *p, int size,
+    const uint16_t *palette, Step spacing, int local)
 {
+#ifdef AIRFRAME_CAPTURE
+    const int8_t *start = p;
+#endif
     const int8_t *end = p + size;
     Step dx = sprite->forward;
     int last = -128;
-    Step layer = sprite->at;
+    // Over the 26,000-ms loop, all projected samples fall inside the
+    // aircraft depth window (x 22..179, y 8..155, biased depth 69..211).
+    // Bake both origins and the positive depth bias into the row setup.
+    Step origin = sprite->at;
+    uint16_t *base = (uint16_t *)(void *)fb;
+    if (local) {
+        origin.x -= zx*1024;
+        origin.y -= zy*1024;
+        origin.d += 106*1024;
+        base += zy*W + zx;
+    }
+    Step layer = origin;
     while (p < end) {
         int z = p[2];
         if (last != z) {
             // Keep the physical thickness of each deck as they slide apart.
             int deck = (z+15)/5 - 3;
-            layer = move(move(sprite->at, sprite->up, z), spacing, deck);
+            layer = move(move(origin, sprite->up, z), spacing, deck);
             last = z;
         }
         Step a = move(move(layer, sprite->right, p[1]), dx, p[0]);
         const int8_t *stop = p + 4 + p[3];
         p += 4;
         do {
-            plot(a.x>>10, a.y>>10, a.d>>10, palette[(int)*p++]);
+            int x = a.x>>10, y = a.y>>10, d = a.d>>10;
+#ifdef AIRFRAME_CAPTURE
+            assert((unsigned)x<ZW && (unsigned)y<ZH && d>0 && d<256);
+#endif
+            if (!local) {
+                plot(x,y,d,palette[(int)*p]);
+            } else if (zbuf[y][x] <= d) {
+                zbuf[y][x] = d;
+                base[y*W+x] = palette[(int)*p];
+#ifdef AIRFRAME_CAPTURE
+                capture(x,y,start,p-start);
+#endif
+            }
+            ++p;
             a.x += dx.x;
             a.y += dx.y;
             a.d += dx.d;
@@ -59,12 +126,19 @@ static void stamp(const Stack *sprite, const int8_t *p, int size,
     }
 }
 
-#define STAMP(sprite, art, margin) stamp(&(sprite),(art),sizeof(art),palette,(margin))
+// Dispatch once per stack. The normal pixel loop has no clip tests, while
+// a changed camera or an unfamiliar pose uses the shared clipped plotter.
+static void FAST_CODE stamp(const Stack *sprite, const int8_t *p, int size,
+                  const uint16_t *palette, Step spacing, int local)
+{
+    if (local) raster(sprite,p,size,palette,spacing,1);
+    else raster(sprite,p,size,palette,spacing,0);
+}
 
 void airframe(const Shot *s)
 {
     const Step vertical = {0,-819,614};
-    const Step zero = {0,0,0};
+
     Stack body = {
         .at = {s->x*1024+512,s->y*1024+512,512},
         .forward = {1024,0,0}, .right = {0,614,819}, .up = vertical
@@ -76,12 +150,20 @@ void airframe(const Shot *s)
     body.at = move(body.at, vertical, s->alt);
     int extra = (s->spread-256)*5;
     Step spacing = {body.up.x*extra>>8,body.up.y*extra>>8,body.up.d*extra>>8};
-    unsigned heading = ((s->yaw+64)>>7)&7;
-    if (extra > 0) {
-        STAMP(body, shell_open, spacing);
-    } else {
-        stamp(&body,views[heading].p,views[heading].size,palette,spacing);
-    }
+#ifdef AIRFRAME_CAPTURE
+    const int local = 1;
+    View view = views[((s->yaw+64)>>7)&7];
+    if (extra) view=(View){shell_open,sizeof(shell_open),pod_open,sizeof(pod_open)};
+    else if (s->tilt) { view.motor=pod; view.motor_size=sizeof(pod); }
+#else
+    const View *selected = selection(s);
+    int local = selected && zx==s->x-ZW/2 && zy==s->y-133 &&
+                (unsigned)zx<=W-ZW && (unsigned)zy<=H-ZH;
+    View view = selected ? *selected :
+        extra ? (View){shell_open,sizeof(shell_open),pod_open,sizeof(pod_open)} :
+                (View){shell,sizeof(shell),pod,sizeof(pod)};
+#endif
+    stamp(&body,view.p,view.size,palette,spacing,local);
 
     for (int side=-1; side<=1; side+=2) {
         Stack motor = body;
@@ -89,18 +171,19 @@ void airframe(const Shot *s)
         motor.at = move(motor.at, spacing, 3);
         rotate(&motor.up, &motor.forward, s->tilt*1024/360);
         palette[39] = paint[(side>0?35:37) + ((s->time%1000)<150)];
-        if (extra > 0) STAMP(motor, pod_open, spacing);
-        else if (s->tilt==0) stamp(&motor,views[heading].motor,views[heading].motor_size,palette,spacing);
-        else STAMP(motor, pod, spacing);
+        stamp(&motor,view.motor,view.motor_size,palette,spacing,local);
+#ifndef AIRFRAME_CAPTURE
+        const Step zero = {0,0,0};
         for (int i=-1; i<=1; ++i) {
             Stack blade = motor;
             int angle = side * (s->blade+i*341*(256-s->fold)/256);
             rotate(&blade.forward,&blade.right,angle);
             blade.at = move(move(motor.at,motor.up,13),blade.right,i*s->fold*4/256);
             blade.at = move(blade.at,spacing,2);
-            STAMP(blade, rotor, zero);
+            stamp(&blade,rotor,sizeof(rotor),palette,zero,local);
         }
         motor.at = move(motor.at,spacing,2);
-        STAMP(motor, spinner, zero);
+        stamp(&motor,spinner,sizeof(spinner),palette,zero,local);
+#endif
     }
 }

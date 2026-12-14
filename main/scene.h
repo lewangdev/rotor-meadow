@@ -1,5 +1,15 @@
 #pragma once
 #include <stdint.h>
+#ifdef ESP_PLATFORM
+#include "esp_attr.h"
+// Keep the hot loops and their small, randomly accessed tables out of the
+// C3's shared flash cache. The map and sprite rows still stream from flash.
+#define FAST_CODE IRAM_ATTR
+#define FAST_DATA DRAM_ATTR
+#else
+#define FAST_CODE
+#define FAST_DATA
+#endif
 
 // World units are pixels before foreshortening. X to the right, Y toward
 // the viewer, Z up. The orthographic camera has cos(e)=4/5, sin(e)=3/5.
@@ -28,7 +38,7 @@ static inline void plot(int x,int y,int depth,uint16_t color) {
 }
 void airframe(const Shot *s);
 void grove(int kind,int x,int y,int depth,int bend,int tick,int shade);
-// Optional board hook. Copy earlier rows of the old frame before re-use.
+// Optional board hook. Wait for DMA to release all rows below the exclusive limit.
 extern void (*scene_sync)(int exclusive_end);
 void terrain(const Shot *s);
 void scene_at(Shot *s,int ms);

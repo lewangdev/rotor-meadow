@@ -23,11 +23,11 @@
 static const char *TAG = "meadow";
 enum { FPS = 30 };
 _Static_assert(PANEL_WIDTH == BSP_LCD_H && PANEL_HEIGHT == BSP_LCD_W, "wrong LCD size");
-_Static_assert(PANEL_STRIP_BYTES % 4 == 0, "both DMA buffers must be aligned");
+_Static_assert(PANEL_WIDTH == (int)W && PANEL_HEIGHT == (int)H, "wrong framebuffer size");
+_Static_assert(PANEL_STRIP_BYTES % 4 == 0, "DMA strip alignment");
+_Static_assert(PANEL_STRIP_BYTES <= BSP_LCD_W * 80 * 2, "strip exceeds BSP bus limit");
 _Static_assert(configTICK_RATE_HZ >= FPS, "a frame needs at least one tick");
 
-// The C3 has internal DRAM for .bss. Only the two strips need DMA access.
-static WORD_ALIGNED_ATTR uint8_t strips[2][PANEL_STRIP_BYTES];
 static StaticSemaphore_t done_storage;
 static SemaphoreHandle_t dma_done;
 
@@ -43,7 +43,8 @@ static bool IRAM_ATTR color_done(esp_lcd_panel_io_handle_t io,
 }
 
 static esp_err_t display_init(void) {
-    if (!esp_ptr_dma_capable(strips[0]) || !esp_ptr_dma_capable(strips[1]))
+    if (((uintptr_t)fb & 3u) || !esp_ptr_dma_capable(fb) ||
+        !esp_ptr_dma_capable(&fb[H - 1][W - 1]))
         return ESP_ERR_INVALID_STATE;
     esp_err_t err = bsp_display_init();
     if (err != ESP_OK) return err;
@@ -55,31 +56,6 @@ static esp_err_t display_init(void) {
     if (!dma_done) return ESP_ERR_NO_MEM;
     const esp_lcd_panel_io_callbacks_t cb = {.on_color_trans_done = color_done};
     return esp_lcd_panel_io_register_event_callbacks(bsp_display_io(), &cb, dma_done);
-}
-
-// A single framebuffer suffices: every swath of the previous image is
-// copied into a free DMA slot *before* terrain() overwrites any part of it.
-// While SPI owns that slot, the CPU shades the next frame in the freed rows.
-static struct { int rows; esp_err_t error; } scan;
-static void protect_rows(int end) {
-    while (scan.rows < end && scan.error == ESP_OK) {
-        int y = scan.rows;
-        uint8_t *slot = strips[(y / PANEL_ROWS) & 1];
-        panel_pack(slot, &fb[0][0], y, BSP_LVGL_SCREEN_RADIUS);
-        if (y && !xSemaphoreTake(dma_done, pdMS_TO_TICKS(100))) {
-            scan.error = ESP_ERR_TIMEOUT;
-            return;
-        }
-        scan.error = esp_lcd_panel_draw_bitmap(bsp_display_panel(), 0, y, PANEL_WIDTH,
-                                               y + PANEL_ROWS, slot);
-        scan.rows += PANEL_ROWS;
-    }
-}
-static esp_err_t finish_scan(void) {
-    protect_rows(PANEL_HEIGHT);
-    if (scan.error != ESP_OK) return scan.error;
-    scan.rows = 0;
-    return xSemaphoreTake(dma_done, pdMS_TO_TICKS(100)) ? ESP_OK : ESP_ERR_TIMEOUT;
 }
 
 typedef struct {
@@ -110,15 +86,15 @@ static void start_buttons(void) {
 }
 
 typedef struct {
-    unsigned frames, elapsed_ms, overruns, stack_free;
+    unsigned frames, elapsed_ms, overruns, stack_free, active_us;
 } stats_t;
 static QueueHandle_t reports;
 static atomic_int battery = -1;
 
 static void log_stats(stats_t s) {
     unsigned rate = (s.frames * 10000u + s.elapsed_ms / 2) / s.elapsed_ms;
-    ESP_LOGI(TAG, "%u.%u fps, %u late, min heap %u B, largest block %u B, min main stack %u B",
-             rate / 10, rate % 10, s.overruns,
+    ESP_LOGI(TAG, "%u.%u fps, %u late, %u us/active frame, min heap %u B, largest block %u B, min main stack %u B",
+             rate / 10, rate % 10, s.overruns, s.frames ? s.active_us / s.frames : 0,
              (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL), s.stack_free);
 }
@@ -145,12 +121,42 @@ static uint32_t millis(void) {
     return (uint32_t)(esp_timer_get_time() / 1000);
 }
 
-static esp_err_t animate(void) {
+static panel_scan_t scan;
+
+static int submit_strip(int y) {
+    panel_mask(fb, y, BSP_LVGL_SCREEN_RADIUS);
+    return esp_lcd_panel_draw_bitmap(bsp_display_panel(), 0, y, PANEL_WIDTH,
+                                      y + PANEL_ROWS, fb[y]);
+}
+
+static int wait_strip(void) {
+    return xSemaphoreTake(dma_done, pdMS_TO_TICKS(100)) ? ESP_OK : ESP_ERR_TIMEOUT;
+}
+
+static void protect_rows(int end) {
+    esp_err_t err = panel_sync(&scan, end, submit_strip, wait_strip);
+    if (err == ESP_OK) return;
+    // This hook cannot return an error to terrain(). Stop the current task
+    // before it can write through a late DMA read. All ISR data stays live.
+    const stats_t stop = {0};
+    if (reports) (void)xQueueOverwrite(reports, &stop);
+    ESP_LOGE(TAG, "LCD stopped (%s)", esp_err_to_name(err));
+    vTaskDelete(NULL);
+}
+
+static void present(int soc, bool pipeline) {
+    scan = (panel_scan_t){0};
+    scene_sync = pipeline ? protect_rows : NULL;
+    // In motion, stream the previous image while terrain replaces only
+    // released rows. On startup and pause, render first and send that still.
+    if (pipeline) protect_rows(0);
+    (void)meadow_render(soc);
+    protect_rows(PANEL_HEIGHT);
+}
+
+static void animate(void) {
     meadow_start();
-    (void)meadow_render(-1);
-    esp_err_t err = finish_scan();
-    scene_sync = protect_rows;
-    if (err != ESP_OK) return err;
+    present(-1, false);
     bsp_display_backlight(80);
     start_buttons();
     reports = xQueueCreate(1, sizeof(stats_t));
@@ -163,7 +169,7 @@ static esp_err_t animate(void) {
 
     TickType_t tick = xTaskGetTickCount();
     uint32_t last = millis(), window = last;
-    unsigned frames = 0, late = 0, remainder = 0;
+    unsigned frames = 0, late = 0, remainder = 0, active_us = 0;
     int last_battery = -1;
     for (;;) {
         // Alternate 33/33/34 ticks at 1 kHz. Advance the simulation by the
@@ -189,21 +195,18 @@ static esp_err_t animate(void) {
         }
         int soc = battery;
         if (redraw || soc != last_battery) {
-            // A paused still has no successor. Transfer it immediately and
-            // let both SPI and the renderer sleep until an input arrives.
-            scene_sync = meadow_paused() ? NULL : protect_rows;
-            (void)meadow_render(soc);
-            err = finish_scan();
-            if (err != ESP_OK) return err;
+            const int64_t started = esp_timer_get_time();
+            present(soc, !meadow_paused());
+            active_us += (unsigned)(esp_timer_get_time() - started);
             ++frames;
             last_battery = soc;
         }
         if (now - window >= 10000) {
-            stats_t s = {frames, now - window, late, uxTaskGetStackHighWaterMark(NULL)};
+            stats_t s = {frames, now - window, late, uxTaskGetStackHighWaterMark(NULL), active_us};
             if (reports) (void)xQueueOverwrite(reports, &s);
             else log_stats(s);
             window = now;
-            frames = late = 0;
+            frames = late = active_us = 0;
         }
     }
 }
@@ -211,10 +214,6 @@ static esp_err_t animate(void) {
 void app_main(void) {
     vTaskPrioritySet(NULL, tskIDLE_PRIORITY + 2);
     esp_err_t err = display_init();
-    if (err == ESP_OK) err = animate();
-    // Keep both DMA slots, the semaphore and callback queue valid if a late
-    // completion or button event arrives after the display stopped.
-    const stats_t stop = {0};
-    if (reports) (void)xQueueOverwrite(reports, &stop);
-    ESP_LOGE(TAG, "LCD stopped (%s)", esp_err_to_name(err));
+    if (err == ESP_OK) animate();
+    else ESP_LOGE(TAG, "LCD startup failed (%s)", esp_err_to_name(err));
 }

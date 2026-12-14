@@ -28,12 +28,12 @@ water=[
 ]
 def clamp(x): return min(63,max(0,x))
 with (main/'brushes.inc').open('w') as f:
-    print('static const uint16_t ramp[72][128]={',file=f)
+    print('static FAST_DATA const uint16_t ramp[72][128]={',file=f)
     for bias in range(-36,36):
         pal=[grass[clamp(i+bias)] for i in range(64)] + stone + [water[min(31,max(0,i+bias//5))] for i in range(32)]
         print('    {'+','.join(map(str,pal))+'},',file=f)
     print('};',file=f)
-    print('static const uint16_t blade_ink[128]={',file=f)
+    print('static FAST_DATA const uint16_t blade_ink[128]={',file=f)
     print(','.join(str(grass[clamp(i-40)]) for i in range(128)),file=f)
     print('};',file=f)
     print('static const int16_t brushes[14][18][8][4][3]={',file=f)

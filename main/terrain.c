@@ -26,17 +26,27 @@ typedef struct {int dx,dy,light,rim,flat,shadow;} Field;
 
 // A pair of counter-rotating sinks sampled on a lattice locked to the
 // terrain. Air, pollen, wind and the creek use identical hub coordinates.
-static inline Field sample(const Shot *s,int u,int v,int x,int y,int ca,int sa) {
-    int breeze=wave(u*10+v*6-s->time*9*1024/LOOP_MS);
-    int cover=cloud(u,v,s->time);
+typedef struct {
+    int breeze,cloud,shadow_x,shadow_y,cosine,sine;
+    int hub_dy[2],rotor,shadow,pulse,pulse_x,pulse_yy,age,radius;
+} Weather;
+
+// Pull row and frame invariants out of the 4x4 lattice. Even when there
+// is wind, the two disks only disturb ~1/4 of the meadow.
+static inline Field sample(const Shot *s,const Weather *w,int u,int v,int x) {
+    int breeze=wave(u*10+v*6-w->breeze);
+    int phase=w->cloud;
+    int n=wave(u*3+v*5-phase*2)+wave(v*8-u+phase)+wave(u*7+v*9-phase*3)/3;
+    int cover=n>1250?2:n>850?1:0;
     Field f={.dx=1+(breeze>>9),.dy=-4,.light=(breeze>>9)-cover*4};
-    int pull=0, push=0;
+    if (!w->pulse && !w->shadow && !w->rotor) return f;
+    int pull=0,push=0;
     // A passing ray releases a gust of petals over the eastern glade.
     // Compress the warm highlights before quantizing to the gold ramp.
-    if(s->time>8580 && s->time<12080){
-        int age=(s->time-8580)%1750;
-        int dx=u-(s->time<10330?553:471),dy=(v-(s->time<10330?189:213))*5/3;
-        int radius=age*105/1000;
+    if(w->pulse){
+        int age=w->age;
+        int dx=u-w->pulse_x,dy=w->pulse_yy;
+        int radius=w->radius;
         int err=abs(dx*dx+dy*dy-radius*radius);
         int m=(56*radius+1200-err)*(1750-age)/18000;
         if(m>0){
@@ -47,8 +57,8 @@ static inline Field sample(const Shot *s,int u,int v,int x,int y,int ca,int sa) 
             f.dy+=dy*clampi(m,0,128)/5000;
         }
     }
-    if(s->wash) for (int i=0;i<2;++i){
-        int dx=x-s->hubx[i],dy=(y-s->huby[i])*5/3;
+    if(w->rotor) for (int i=0;i<2;++i){
+        int dx=x-s->hubx[i],dy=w->hub_dy[i];
         int dd=dx*dx+dy*dy;
         if(dd>=8192) continue;
         const struct Ring *r=rings+(dd>>3);
@@ -80,8 +90,9 @@ static inline Field sample(const Shot *s,int u,int v,int x,int y,int ca,int sa) 
     f.rim>>=8;
     // Sun from the upper left. The airframe casts a separate dark, dithered
     // silhouette with a small contact core, not an ellipse stuck on the hull.
-    int px=x-s->x-(s->alt+12)/3, py=(y-s->y)*5/3-(s->alt+12)/2;
-    if(abs(px)<75 && abs(py)<75){
+    int px=x-w->shadow_x,py=w->shadow_y;
+    int ca=w->cosine,sa=w->sine;
+    if(w->shadow && abs(px)<75){
         int fx=(px*ca+py*sa)>>10, fy=abs((py*ca-px*sa)>>10);
         int nose=fx+4;
         f.shadow= (nose*nose+fy*fy*10<2170 || (fy<50 && abs(fx+fy/4)<13-fy/6)
@@ -92,7 +103,7 @@ static inline Field sample(const Shot *s,int u,int v,int x,int y,int ca,int sa) 
 // Rasterize just the crests, clipping every point to the same material mask
 // as the banks. Moving the work to the circles avoids two radial evaluations
 // for every single water pixel even when neither propeller is over the creek.
-static void foam(const Shot *s){
+static void FAST_CODE foam(const Shot *s){
     for(int j=0;j<2;++j){
         if(s->wash<40)break;
         int hx=s->hubx[j],hy=s->huby[j];
@@ -133,7 +144,7 @@ static void foam(const Shot *s){
 
 // A few longer seed heads follow each spiral. Anchor the roots to the map,
 // not the camera. Re-evaluate the bent tips as the disk moves past them.
-static void seed_heads(const Shot *s) {
+static void FAST_CODE seed_heads(const Shot *s) {
     if(s->wash<32)return;
     for(int j=0;j<2;++j) {
         int cx=s->hubx[j]+s->camx,cy=s->huby[j]+s->camy;
@@ -177,7 +188,7 @@ static inline void flower(int x,int y,unsigned seed,int shade) {
 
 // Each 4x4 patch shares one local velocity. Tufts vary length and direction
 // inside it. A circular line store keeps only three rows of velocities.
-typedef struct {int8_t dx,dy,light,rim; uint8_t flat,shadow;} Cell;
+typedef struct {const int16_t (*brush)[3]; uint8_t color, sun; int8_t dx,dy; unsigned flower;} Cell;
 static Cell rows[3][W/4+2];
 static inline void lay(const uint8_t *src,uint16_t *dst,const uint16_t *ink){
     dst[0]=ink[src[0]];dst[1]=ink[src[1]];dst[2]=ink[src[2]];dst[3]=ink[src[3]];
@@ -193,9 +204,57 @@ static inline void strokes(uint16_t *dst,const int16_t brush[4][3],int base,int 
     }
 }
 
+static __attribute__((noinline)) void FAST_CODE clipped(const int16_t b[4][3],int x,int y,
+        int u,int v,int color,int sun){
+    for(int k=0;k<4;++k)for(int l=0;l<3;++l){
+        int dy=(b[k][l]+W*16+W/2)/W-16,dx=b[k][l]-dy*W;
+        if((unsigned)(x+dx)<W && (unsigned)(y+dy)<H && pigment[v+dy][u+dx]<64)
+            fb[y+dy][x+dx]=blade_ink[color+(l==2?sun:l*4)];
+    }
+}
+
+static __attribute__((noinline)) void FAST_CODE tuft_row(const Cell *row,int nx,int y,int v,int start,int left) {
+    int xmin=banks[v][0]-28, xmax=banks[v][1]+28;
+    int interior=(unsigned)(y-10)<H-23;
+    for(int i=0;i<nx;++i){
+        const Cell *f=&row[i];
+        const int16_t (*b)[3]=f->brush;
+        if(!b)continue;
+        int x=start+4*i,u=left+4*i;
+        int color=f->color, sun=f->sun;
+        if(interior && (unsigned)(x-12)<W-27 && (u<xmin || u>xmax)){
+            strokes(&fb[0][0]+y*W+x,b,color,sun);
+        } else if((unsigned)(x-4)<W-12 && (unsigned)(y-6)<H-10 &&
+                  f->dy==-4 && f->dx>=-1 && f->dx<=3 &&
+                  (u<xmin || u>xmax)){
+            uint16_t *dest=&fb[0][0]+y*W+x;
+            uint16_t root=blade_ink[color], mid=blade_ink[color+4], tip=blade_ink[color+sun];
+            for(int k=0;k<4;k++){
+                dest[b[k][0]]=root;
+                dest[b[k][1]]=mid;
+                dest[b[k][2]]=tip;
+            }
+        } else {
+            clipped(b,x,y,u,v,color,sun);
+        }
+        unsigned h=f->flower;
+        if(h && x>=12 && x<W-16 && y>=11 && y<H-13 &&
+           stream_dist(u,v)<-21){
+            flower(x+f->dx+1,y+f->dy,h,h&1);
+            if(h&256)flower(x+f->dx+5,y+f->dy-2,h,h&1);
+        }
+    }
+}
+
 void (*scene_sync)(int exclusive_end);
-void terrain(const Shot *s) {
-    int ca=wave(s->yaw+256),sa=wave(s->yaw);
+void FAST_CODE terrain(const Shot *s) {
+    Weather w={
+        .breeze=s->time*9*1024/LOOP_MS, .cloud=s->time*1024/LOOP_MS,
+        .shadow_x=s->x+(s->alt+12)/3,.cosine=wave(s->yaw+256),.sine=wave(s->yaw),
+        .pulse=s->time>8580 && s->time<12080,.pulse_x=s->time<10330?553:471,
+        .age=(s->time-8580)%1750
+    };
+    w.radius=w.age*105/1000;
     int left=s->camx&~3,top=s->camy&~3;
     int nx=(s->camx+W-left+3)/4,ny=(s->camy+H-top+3)/4;
     for(int j=0;j<ny+2;++j){
@@ -203,10 +262,28 @@ void terrain(const Shot *s) {
         // Blade samples are at most 10 rows below v-8. Nothing writes
         // beyond y+3 until the next swath. The final row frees the full LCD.
         if(scene_sync && j<ny)scene_sync(y+4<H?y+4:H);
+        w.shadow_y=(y+2-s->y)*5/3-(s->alt+12)/2;
+        w.shadow=abs(w.shadow_y)<75;
+        w.hub_dy[0]=(y+2-s->huby[0])*5/3;
+        w.hub_dy[1]=(y+2-s->huby[1])*5/3;
+        w.rotor=s->wash && (abs(w.hub_dy[0])<=90 || abs(w.hub_dy[1])<=90);
+        w.pulse_yy=(v+2-(s->time<10330?189:213))*5/3;
         if(j<ny) for(int i=0;i<nx;++i){
             int u=left+i*4,x=u-s->camx;
-            Field f=sample(s,u+2,v+2,x+2,y+2,ca,sa);
-            rows[j%3][i]=(Cell){f.dx,f.dy,f.light,f.rim,f.flat,f.shadow};
+            Field f=sample(s,&w,u+2,v+2,x+2);
+            Cell *cell=&rows[j%3][i];
+            int base=pigment[v+2][u+2];
+            cell->brush=NULL;
+            if (base<64) {
+                unsigned h=hash(u,v);
+                int bias=f.light-f.shadow*((h&64)?14:9);
+                cell->color=clampi(40+base+bias,4,98);
+                cell->sun=clampi(9+f.rim+((int)(h>>29)-4),4,25);
+                cell->brush=brushes[7+f.dy][9+f.dx][h&7];
+                cell->dx=f.dx;
+                cell->dy=f.dy;
+                cell->flower=((h&63)<2 && f.flat<3)?((h&~1u)|(unsigned)(bias<-6)):0;
+            }
             int d=f.light-f.shadow*8;
             const uint16_t *ink=ramp[clampi(34+d,0,71)];
             if((unsigned)x<=W-4 && (unsigned)y<=H-4){
@@ -221,36 +298,7 @@ void terrain(const Shot *s) {
             }
         }
         if(j<2)continue;
-        v-=8;y-=8;
-        Cell *row=rows[(j-2)%3];
-        for(int i=0;i<nx;++i){
-            int u=left+i*4,x=u-s->camx;
-            Cell f=row[i];
-            int base=pigment[v+2][u+2];
-            if(base>=64) continue;
-            unsigned h=hash(u,v);
-            int bias=f.light-f.shadow*9;
-            // World-locked dither traces the sharp airborne shadow.
-            if(f.shadow && (h&64))bias-=5;
-            int color=clampi(40+base+bias,4,98);
-            int sun=clampi(9+f.rim+((int)(h>>29)-4),4,25);
-            const int16_t (*b)[3]=brushes[7+f.dy][9+f.dx][h&7];
-            if(x>=12 && x<W-15 && y>=10 && y<H-13 &&
-               (u+28<banks[v][0] || u-28>banks[v][1])){
-                strokes(&fb[0][0]+y*W+x,b,color,sun);
-            } else {
-                for(int k=0;k<4;++k)for(int l=0;l<3;++l){
-                    int dy=(b[k][l]+W*16+W/2)/W-16,dx=b[k][l]-dy*W;
-                    if((unsigned)(x+dx)<W && (unsigned)(y+dy)<H && pigment[v+dy][u+dx]<64)
-                        fb[y+dy][x+dx]=blade_ink[color+(l==2?sun:l*4)];
-                }
-            }
-            if((h&63)<2 && f.flat<3 && x>=12 && x<W-16 && y>=11 && y<H-13 &&
-                stream_dist(u,v)<-21){
-                flower(x+f.dx+1,y+f.dy,h,bias<-6);
-                if(h&256)flower(x+f.dx+5,y+f.dy-2,h,bias<-6);
-            }
-        }
+        tuft_row(rows[(j-2)%3],nx,y-8,v-8,left-s->camx,left);
     }
     seed_heads(s);
     foam(s);
