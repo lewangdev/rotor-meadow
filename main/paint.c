@@ -136,8 +136,8 @@ static void menu_flight(const Game *g) {
     }
     combat_airframe(&jet,892,p.pitch+wave(t/6)/560,false);
     label(&l_logo,18,43,INK); label(&l_logo,19,41,CORAL); label(&l_logo,17,39,PAPER);
-    rect(21,69,14,2,GOLD);
-    label(&l_brand,41,70,GOLD);
+    rect(21,60,14,2,GOLD);
+    label(&l_brand,41,61,GOLD);
     star(190,26,ROSE); star(196,37,GOLD);
 }
 
@@ -157,7 +157,7 @@ static void title(const Game *g) {
     for (int i=0;i<4;++i) button(menu[i],19,100+28*i,109,g->cursor==i);
     cut(15,206,290,24,6,INK);
     label(&l_controls,26,218,SOFT);
-    label(&l_best,181,218,GOLD);
+    label(&l_best,177,218,GOLD);
     number(288,218,g->config.best,6,2,PAPER);
 }
 static void window(const Label *head,int wide,int cy,int h) {
@@ -185,7 +185,7 @@ static void settings(const Game *g) {
         if (i<2) {
             int value=i?g->config.brightness:g->config.volume;
             for (int j=0;j<10;++j) {
-                rect(106+j*9,y-5,7,11,j*10<value?(selected?NIGHT:MINT):blend(base,NIGHT,selected?1:3));
+                rect(144+j*6,y-5,4,11,j*10<value?(selected?NIGHT:MINT):blend(base,NIGHT,selected?1:3));
             }
             number(245,y,value,1,2,ink);
             glyph(249,y-3,11,1,ink);
@@ -221,9 +221,9 @@ static void refit(const Game *g) {
         bool on=i==g->cursor;
         cut(42,y-16,236,33,5,on?GOLD:STEEL);
         if (on) arrow(50,y,1,INK);
-        label(list[i],68,y,on?INK:MINT);
-        rect(113,y-7,1,15,on?INK:SOFT);
-        label(info[i],126,y,on?INK:PAPER);
+        label(list[i],62,y,on?INK:MINT);
+        rect(122,y-7,1,15,on?INK:SOFT);
+        label(info[i],133,y,on?INK:PAPER);
     }
     center(&l_next,160,199,MINT);
 }
@@ -234,8 +234,8 @@ static void results(const Game *g) {
     number(253,84,f->score,6,3,GOLD);
     label(g->record?&l_new:&l_best,62,110,g->record?ROSE:SOFT);
     number(253,110,g->config.best,6,2,PAPER);
-    label(&l_kills,62,135,SOFT);
-    number(124,135,f->kills,2,2,PAPER);
+    label(&l_kills,56,135,SOFT);
+    number(133,135,f->kills,2,2,PAPER);
     label(&l_chain,164,135,SOFT);
     number(253,135,f->max_chain,1,2,PAPER);
     button(&l_retry,90,164,140,!g->cursor);
@@ -444,7 +444,7 @@ static void hud(const Flight *f) {
         rect(x,9,6,8,i<f->hp?(f->hp<2?CORAL:MINT):STEEL);
         if (i<f->hp) rect(x,9,6,2,PAPER);
     }
-    label(&l_score,106,13,SOFT); number(208,13,f->score,6,2,PAPER);
+    label(&l_score,98,13,SOFT); number(211,13,f->score,6,2,PAPER);
     if (f->chain>1) {
         glyph(221,6,10,2,GOLD);
         number(248,13,f->chain,1,2,GOLD);
@@ -454,24 +454,24 @@ static void hud(const Flight *f) {
     rect(0,216,W,1,STEEL);
     bool ready=f->power==MAX_POWER;
     label(ready?&l_full:&l_charge,20,227,ready?GOLD:f->dry?CORAL:SOFT);
-    rect(73,223,64,8,STEEL);
-    rect(73,223,64*f->power/MAX_POWER,8,ready?GOLD:CYAN);
-    for (int i=1;i<8;++i) rect(72+i*8,223,1,8,INK);
+    rect(83,223,56,8,STEEL);
+    rect(83,223,56*f->power/MAX_POWER,8,ready?GOLD:CYAN);
+    for (int i=1;i<8;++i) rect(82+i*7,223,1,8,INK);
     const Foe *boss=f->foes;
     if (boss->max_hp) {
         static const Label *const names[]={&l_enemy1,&l_enemy2,&l_enemy3};
-        label(names[f->stage],156,227,ROSE);
-        rect(187,223,110,8,STEEL);
-        rect(187,223,110*boss->hp/boss->max_hp,8,CORAL);
+        label(names[f->stage],150,227,ROSE);
+        rect(205,223,92,8,STEEL);
+        rect(205,223,92*boss->hp/boss->max_hp,8,CORAL);
     } else {
-        label(&l_ready,156,227,SOFT);
-        number(209,227,f->stage+1,2,2,PAPER);
+        label(&l_ready,150,227,SOFT);
+        number(212,227,f->stage+1,2,2,PAPER);
         int total=wave_count(f->stage);
         rect(219,224,77,6,STEEL);
         rect(219,224,77*f->wave/total,6,MINT);
     }
 }
-static void battle(const Flight *f) {
+static void battle(const Flight *f,bool show_hud) {
     int t=(f->ticks%50000)*TICK_MS;
     Camera c=chase_view(f);
     Pursuit jet=pursuit(&c,f);
@@ -505,12 +505,14 @@ static void battle(const Flight *f) {
     shockwave(&c,f);
     aircraft(f,&jet,t);
     incoming(&c,f);
+    // Keep the HUD and transient captions clear of modal overlays.
+    if (!show_hud) { rect(0,0,W,24,INK); rect(0,H-24,W,24,INK); return; }
     hud(f);
     if (f->ticks<73) {
         static const Label *const names[]={&l_phase1,&l_phase2,&l_phase3};
         cut(158,35,146,34,7,INK);
         number(196,52,f->stage+1,2,2,MINT);
-        label(names[f->stage],208,52,PAPER);
+        label(names[f->stage],205,52,PAPER);
         const Label *hint=!f->stage?&l_opening:&l_hold;
         cut(296-hint->w,185,hint->w+16,24,4,NIGHT);
         label(hint,304-hint->w,197,GOLD);
@@ -536,10 +538,10 @@ void game_draw(const Game *g,int battery) {
         return;
     }
     if (g->page==HOME) title(g);
-    else if (g->page==PLAY) battle(&g->flight);
+    else if (g->page==PLAY) battle(&g->flight,true);
     else {
         bool over_flight=g->page==PAUSE || (g->page==OPTIONS && g->parent==PAUSE);
-        if (over_flight) battle(&g->flight);
+        if (over_flight) battle(&g->flight,false);
         else valley_draw(g->flight.stage,(g->flight.ticks%50000)*TICK_MS,48,120);
         for (int y=0;y<H;++y) for (int x=0;x<W;++x)
             fb[y][x]=blend(fb[y][x],INK,2);

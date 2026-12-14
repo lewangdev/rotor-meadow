@@ -5,70 +5,83 @@ from PIL import ImageFont
 
 folder = Path(os.environ.get('MEADOW_FONT_DIR', Path.home()/'Library/Fonts'))
 labels = """
-logo 40 风起樱谷
-brand 10 R O T O R    M E A D O W
-start 15 开始出击
-guide 15 飞行指南
-scenic 15 自由观景
-options 15 系统设置
-best 12 最佳
-controls 12 上下选择    确定进入
-confirm 12 上下选择    确定调整
-adjust 12 上键增加    下键减少    确定保存
-back 15 返回
-volume 15 音量
-brightness 15 亮度
-time 15 息屏
-settings 21 系统设置
-sec30 14 30 秒
-sec60 14 1 分钟
-sec120 14 2 分钟
-sec300 14 5 分钟
-never 14 常亮
-note 12 战斗与观景时保持亮屏
-resume 15 继续飞行
-home 15 返回首页
-pause 22 飞行暂停
-hold 12 长按确定暂停
-up 14 上下键切换航道，长按连续移动
-ok 14 自动开火，能量满时按确定清弹
-dodge 14 避开红色弹幕，抢在红线亮起前换道
-rest 14 长按确定暂停，可随时调整设置
-power 14 蓝色补充能量，绿色修复装甲
-manual 21 飞行指南
-return 12 按确定返回
-retry 15 重新出击
-victory 24 樱谷守护者
-loss 24 飞行结束
-refit 21 选一项强化
-burst 15 疾风
-wing 15 僚机
-armor 15 重装
-fast 13 缩短自动射击间隔
-assist 13 增加一架伴飞僚机
-repair 13 装甲上限加二并回满
-next 12 上下选择    确定飞往下一关
-points 12 本局得分
-chain 12 最高连击
-kills 12 击破
-new 12 新纪录
-score 12 得分
-full 12 确定清弹
-charge 12 蓄能
-phase1 20 樱风草原
-phase2 20 月影溪谷
-phase3 20 赤霞天际
-enemy1 12 日轮
-enemy2 12 夜蛾
-enemy3 12 赤羽
-warning 16 首领接近
-opening 12 上下换道    自动射击    确定清弹
-ready 12 关卡
-ok_key 12 确定
-skip 13 跳过
+logo 22 Rotor Meadow
+brand 10 S K Y    P A T R O L
+start 15 Launch
+guide 15 Guide
+scenic 15 Flyover
+options 15 Settings
+best 12 Best
+controls 12 Up/Down   OK to select
+confirm 12 Up/Down to choose   OK to edit
+adjust 12 Up/Down to adjust   OK to save
+back 15 Back
+volume 14 Volume
+brightness 14 Brightness
+time 14 Screen off
+settings 21 Settings
+sec30 14 30 sec
+sec60 14 1 min
+sec120 14 2 min
+sec300 14 5 min
+never 14 Never
+note 12 Screen stays on during flights
+resume 15 Resume
+home 15 Main menu
+pause 22 Paused
+hold 12 Hold OK to pause
+up 13 Up/Down to move. Hold to glide.
+ok 13 At full power, tap OK to clear shots.
+dodge 13 Auto-fire is on. Dodge red shots.
+rest 13 Hold OK to pause. Pick Settings.
+power 13 Blue restores power. Green repairs.
+manual 21 Flight guide
+return 12 OK to return
+retry 15 Try again
+victory 22 Sky Guardian
+loss 22 Flight over
+refit 20 Pick an upgrade
+burst 14 Burst
+wing 14 Wing
+armor 14 Armor
+fast 13 Fire faster
+assist 13 Add a wingman
+repair 13 +2 armor, full repair
+next 12 Up/Down to pick   OK to launch
+points 12 Score
+chain 12 Top streak
+kills 12 Kills
+new 12 New best!
+score 12 Score
+full 12 OK   Pulse
+charge 12 Power
+phase1 16 Blossom
+phase2 16 Moonrise
+phase3 16 Red Sky
+enemy1 12 Helios
+enemy2 12 Moth
+enemy3 12 Ember
+warning 15 Boss alert
+opening 12 Up/Down to move    OK for pulse
+ready 12 Stage
+ok_key 12 OK
+skip 13 Skip
 """.strip()
 out = ['// Generated caption bitmaps from Source Han Sans CN, tools/type.py.']
 names=set()
+# Layout limits in pixels for the 320 by 240 English menu and in-flight HUD.
+limits = {}
+for group, limit in [
+    ('logo',163),('brand',125),('start guide scenic options',71),
+    ('controls',143),('confirm adjust note next',221),('best',29),
+    ('back volume brightness time',79),('settings manual refit',200),
+    ('sec30 sec60 sec120 sec300 never',70),('resume home retry',94),
+    ('pause',122),('up ok dodge rest power',235),('return',135),
+    ('victory loss',182),('burst wing armor',57),('fast assist repair',130),
+    ('points',75),('new',106),('chain',68),('kills',37),('score',38),
+    ('full charge',59),('phase1 phase2 phase3',88),('enemy1 enemy2 enemy3',49),
+    ('warning',83),('opening hold',239),('ready',40),('ok_key',26),('skip',32)]:
+    for key in group.split(): limits[key] = limit
 for line in labels.splitlines():
     name,sz,text=line.split(' ',2)
     assert name not in names
@@ -86,7 +99,7 @@ for line in labels.splitlines():
     while not any(rows[-1]): rows.pop()
     while not any(rows[0]): rows.pop(0)
     h=len(rows)
-    assert w<=260 and h<=43,(name,w,h)
+    assert w<=limits[name] and h<=43,(name,w,h)
     a=[min(3,(v+40)//85) for row in rows for v in row]+[0,0,0]
     data=[sum(a[j+k]<<(2*k) for k in range(4)) for j in range(0,w*h,4)]
     out.append('static const uint8_t bits_'+name+'[]={')

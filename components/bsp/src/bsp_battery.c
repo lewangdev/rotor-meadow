@@ -98,7 +98,7 @@ static int cw_update_profile(void) {
 
     for (size_t i = 0; i < CW_PROFILE_SIZE; i++) {
         if (cw_write((uint8_t)(CW_REG_PROFILE + i), s_battery_profile[i]) != 0) {
-            ESP_LOGE(TAG, "写 profile 失败:index=%u", (unsigned)i);
+            ESP_LOGE(TAG, "Profile write failed at index=%u", (unsigned)i);
             return -1;
         }
     }
@@ -106,7 +106,7 @@ static int cw_update_profile(void) {
     for (size_t i = 0; i < CW_PROFILE_SIZE; i++) {
         if (cw_read((uint8_t)(CW_REG_PROFILE + i), &val, 1) != 0) return -1;
         if (val != s_battery_profile[i]) {
-            ESP_LOGE(TAG, "profile 校验失败:index=%u expected=0x%02X actual=0x%02X",
+            ESP_LOGE(TAG, "Profile mismatch index=%u expected=0x%02X actual=0x%02X",
                      (unsigned)i, s_battery_profile[i], val);
             return -1;
         }
@@ -148,30 +148,30 @@ esp_err_t bsp_battery_init(void) {
         .scl_speed_hz    = 100000,
     };
     e = i2c_master_bus_add_device(bsp_i2c_bus(), &dc, &s_dev);
-    if (e != ESP_OK) { ESP_LOGE(TAG, "添加 I2C 设备失败: %s", esp_err_to_name(e)); return e; }
+    if (e != ESP_OK) { ESP_LOGE(TAG, "I2C device registration failed: %s", esp_err_to_name(e)); return e; }
 
     uint8_t ver = 0;
     if (cw_read(CW_REG_VERSION, &ver, 1) != 0) {
-        ESP_LOGW(TAG, "CW2017 未应答 —— 用 bsp_i2c_scan() 确认 0x%02X 是否在线;"
-                      "无电量计的板子可忽略本项", BSP_I2C_CW2017_ADDR);
+        ESP_LOGW(TAG, "CW2017 not responding. Check 0x%02X with bsp_i2c_scan(). "
+                      "Ignore on boards without a fuel gauge", BSP_I2C_CW2017_ADDR);
         i2c_master_bus_rm_device(s_dev);
         s_dev = NULL;
         return ESP_ERR_NOT_FOUND;
     }
-    ESP_LOGI(TAG, "检测到 CW2017 VERSION=0x%02X", ver);
+    ESP_LOGI(TAG, "CW2017 detected VERSION=0x%02X", ver);
     }  // !s_dev 探测段结束
 
     bool profile_matches = false;
     if (cw_profile_matches(&profile_matches) != 0) {
-        ESP_LOGE(TAG, "读取电池 profile 失败");
+        ESP_LOGE(TAG, "Battery profile read failed");
         e = ESP_FAIL;
         goto fail;
     }
 
     if (!profile_matches) {
-        ESP_LOGI(TAG, "写入万锂新能源 500mAh profile2 XIL40X 20261020");
+        ESP_LOGI(TAG, "Writing Wanli 500mAh profile2 XIL40X 20261020");
         if (cw_update_profile() != 0) {
-            ESP_LOGE(TAG, "自定义 profile 写入失败");
+            ESP_LOGE(TAG, "Custom profile write failed");
             e = ESP_FAIL;
             goto fail;
         }
@@ -185,14 +185,14 @@ esp_err_t bsp_battery_init(void) {
             e = ESP_FAIL;
             goto fail;
         }
-        ESP_LOGI(TAG, "万锂新能源 500mAh profile2 XIL40X 20261020 已匹配");
+        ESP_LOGI(TAG, "Matched Wanli 500mAh profile2 XIL40X 20261020");
     }
 
     if (cw_wait_soc_ready() != 0) {
         // 软降级:句柄保留、s_ready 仍为假。soc()/mv() 照常读芯片当前值
         // (插着 USB 唤醒时重算可能整段超时、读数被充电路径带偏是已知现象,
         // 应用层的周期刷新会在电量计追上来后自愈);重试 init 只重跑等待。
-        ESP_LOGE(TAG, "等待首次 SOC 计算超时(软降级,运行期读数继续可用)");
+        ESP_LOGE(TAG, "Initial SOC timed out. Runtime readings still available");
         return ESP_ERR_TIMEOUT;
     }
     s_ready = true;
@@ -217,18 +217,18 @@ esp_err_t bsp_battery_sleep(void) {
         esp_err_t read_error = cw_read(CW_REG_CONFIG, &actual, 1);
         if (write_error == ESP_OK && read_error == ESP_OK &&
             actual == CW_CONFIG_SLEEP) {
-            ESP_LOGI(TAG, "CW2017 已进入休眠并通过寄存器校验");
+            ESP_LOGI(TAG, "CW2017 sleep verified");
             return ESP_OK;
         }
 
-        ESP_LOGW(TAG, "CW2017 休眠失败 attempt=%u write=%s(0x%x) "
+        ESP_LOGW(TAG, "CW2017 sleep failed attempt=%u write=%s(0x%x) "
                       "read=%s(0x%x) actual=0x%02X",
                  attempt, esp_err_to_name(write_error), (unsigned)write_error,
                  esp_err_to_name(read_error), (unsigned)read_error, actual);
         if (attempt < 2) vTaskDelay(pdMS_TO_TICKS(5));
     }
 
-    ESP_LOGE(TAG, "CW2017 连续两次未能进入休眠");
+    ESP_LOGE(TAG, "CW2017 sleep failed twice");
     return ESP_FAIL;
 }
 

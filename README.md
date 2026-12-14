@@ -1,126 +1,39 @@
-# 风起樱谷 · Rotor Meadow
+# Rotor Meadow
 
-在 FoloToy AI Passport 上驾驶双旋翼飞机，穿过樱林和山溪，迎战三座会移动的空中堡垒。《风起樱谷》2.2.0 是一款离线横版射击游戏。把设备顺时针横放，让原本的顶部朝右。
+An offline side-scrolling shooter for FoloToy AI Passport. Skim the creek, dodge incoming fire in five lanes and take on three flying fortresses. Between stages, choose faster fire, a wingman or extra armor.
 
-开机后自动播放一次 26 秒的飞行动画。右下角常驻「确定 跳过」和进度条。按一下实体确定键就能跳过，或等动画播完自动进入首页。松开按键后再按一次确定，选择「开始出击」。想重看动画时，在首页选「自由观景」。
+This branch builds **2.2.0 in English**, including the intro, menus, HUD, settings and serial diagnostics. The [Chinese build and detailed rendering notes](https://github.com/lewangdev/rotor-meadow/tree/a3602000c77a21b3d576c24f6eebbc1ee9f1164d) are available on the main line.
 
-## 首页体感
+## Play
 
-在带体感传感器的 AI Passport 上，进入首页后用舒服的姿势稳稳拿住约半秒。左右倾斜让机身侧倾，前后倾斜能抬起或压低机头。轻轻晃动或转动设备，飞机会短暂摆动，恢复原来的握姿后平滑回正。想换握姿，可以离开首页再回来。
+Turn the device sideways with the top edge on your right. Press OK to skip the 26-second intro. Choose **Launch** with Up or Down and press OK.
 
-体感只影响首页的飞机展示。选项仍用实体键控制，战斗、开场和自由观景保持原有操作。息屏时暂停读取，唤醒后重新确定握姿。没有传感器时，飞机保持自动悬停。
+| Input | In flight |
+| --- | --- |
+| Up or Down | Switch lanes. Hold to keep moving. |
+| OK | When the power bar is full, send out a pulse to clear shots and interrupt a beam warning. |
+| Hold OK | Pause. Choose Resume, Settings or Main menu. |
 
-## 怎么玩
+The plane fires automatically. Dodge the red shots and move out of red warning lanes. Blue pickups refill power and green pickups repair armor. On the Motion edition, hold still for half a second at the main menu, then tilt to bank or pitch the plane. Both editions use buttons in combat.
 
-| 操作 | 战斗中 | 菜单中 |
-| --- | --- | --- |
-| 上、下 | 在五条航道间移动，按住可连续换道 | 移动选项 |
-| 短按确定 | 能量充满时释放冲击波 | 进入或确认 |
-| 长按确定 | 暂停，可继续、进入设置或返回首页 | 退出指南或设置，暂停页可直接续玩 |
+In **Settings**, use Up or Down to choose volume, brightness or screen timeout. Press OK to edit, use Up or Down to adjust, then press OK to save. Hold OK to go back.
 
-飞机自动开火。左侧短线标记五条航道，金色短线标记目标航道。红色光弹接近时，机身上的青白色亮点标出判定中心。避开红色光弹和来袭的飞行器。首领发射横贯屏幕的光束前会先标出红色警戒带，看到预警就换道。能量满时按确定可以清除光弹、中断预警、打击屏幕内的敌机，并短暂免伤。
+In **Flyover**, press OK to pause or resume. Up skips to the next shot. Down switches between normal and quarter speed or advances one frame when paused. Hold OK to exit.
 
-- 左上角显示装甲。蓝色闪电补充能量，绿色十字修复一点装甲，满装甲时转为能量。能量也会随时间和击破数恢复。
-- 连续击破可将得分倍率提高到 9 倍，受伤或间隔过长会中断连击。装甲耗尽可从第一关重试。游戏在关卡结束或本局失败时尝试保存最高分。
-- 在樱风草原、月影溪谷、赤霞天际依次挑战「日轮」「夜蛾」「赤羽」。前两关过关后任选一项强化再出发。「疾风」加快射击，「僚机」提供额外火力，「重装」提高两点装甲上限并修满。强化只在本局生效。
+## Build and check
 
-## 系统设置
-
-首页和暂停页都可进入设置。上下选择项目，按确定开始调整，上键增加、下键减少，再按确定保存。选择「返回」或长按确定，回到进入设置前的页面。在暂停页修改设置不会重置关卡。
-
-| 项目 | 可选范围 | 默认 |
-| --- | --- | --- |
-| 音量 | 0% 至 100%，每档 10%，0% 静音 | 50% |
-| 亮度 | 10% 至 100%，每档 10% | 80% |
-| 息屏 | 30 秒、1 分钟、2 分钟、5 分钟、常亮 | 1 分钟 |
-
-调节时即时生效。调整音量时有试听音。非战斗菜单、暂停、强化和结算页按无操作时间自动关闭背光、停止刷新并静音。任意键唤醒，首次按键只唤醒。开场动画、战斗和自由观景期间保持亮屏。息屏保留程序运行状态，不进入芯片深睡眠。设置与最高分使用独立的 NVS 命名空间。若初始化失败，设置仅在本次开机期间生效。扬声器不可用时可静音游玩，按键初始化失败时改为自动观景。
-
-## 自由观景
-
-首页保留原版 26 秒飞行循环。双旋翼巡航机从草坡起飞，穿过山溪和樱花林，在观测站上空悬停，展开机身切片后返航。
-
-| 按键 | 播放时 | 暂停时 |
-| --- | --- | --- |
-| 确定 | 暂停 | 继续 |
-| 上 | 跳到下一个镜头 | 跳到下一处并停住 |
-| 下 | 切换原速和 1/4 速度 | 前进 33 毫秒 |
-| 长按确定 | 返回首页 | 返回首页 |
-
-## 2.2.0 绘制与体感
-
-- 首页把固定的溪谷背景保存在闪存。悬停时每帧只传输 188×176 像素的动态区域，复用绘制结束后的深度缓冲分两次发送。选项、电量或页面变化时重新绘制完整界面。
-- 飞机通过机身和旋翼的分层投影改变姿态。QMI8658A 在独立任务中采样，加速度决定持续倾斜，角速度带动短时摆动。静止校准、死区和阻尼用于抑制抖动。读数过期时恢复自动悬停。
-- 开场和自由观景共用同一条 26 秒时间轴。矮草预先绘入地表，风场、较高的草丛、旋翼风眼、花瓣和水波仍按帧计算。串口分别报告开场和菜单的实际帧率、绘制峰值以及超出 33.3 毫秒的帧数。
-
-## 2.1.0 斜俯视战斗
-
-起飞时镜头从双旋翼近景拉开，换道时机身先侧倾再回正，击破首领后飞机爬升离场。镜头追随飞机靠近或远离观众，五条航道、敌机、补给和弹道使用相同的斜俯视投影。原有操作、碰撞范围、关卡节奏和存档格式保持不变。
-
-- `main/camera.h` 负责相机跟随和投影。滚转在每个模拟步更新，暂停时保持当前姿态。前景机身变大后，镜头仍给上下状态栏预留 24 像素。
-- 战斗和自由观景共用 `main/airframe.c` 中的 35 层机身切片。近景绘制完整模型，巡航时跳过被遮挡的内部像素。两侧旋翼、短舱、座舱高光和机身在局部深度区实时合成。
-- `main/valley.c` 按扫描线计算地面透视，叠加近景树冠和花瓣。机影跟随飞机高度和航向。旋翼下洗经过草地时形成两个反向旋涡，越过溪面时激起水纹。
-- 六种敌机与首领由 `tools/sprites.py` 离线投影体素，分别保留三个倾角、八个动画阶段，运行时按景深缩放。敌方光弹始终绘制在旋翼上方。
-
-## 战斗与画面
-
-- 使用 C 直接向 320×240 RGB565 帧缓存绘制。沿用 1.1.0 的逐条带屏幕直传。游戏和观景共用同一块帧缓存，无 LVGL 或 3D 引擎。战斗每 20 毫秒模拟一次，帧率目标上限为 30 fps，卡顿时最多补算 10 步。
-- `main/game.c` 实现按键、关卡和结算，`main/paint.c` 合成场景、碰撞反馈和中文界面。敌机、光弹、掉落和特效都有固定容量。
-- `main/sound.c` 用 4 声部整数合成器实时生成 13 种音效和短旋律。扬声器独立运行，按键回调仅入队。电量计和存档由后台任务处理。
-
-## 观景动画的实现
-
-- 画面是 320×240 的 RGB565 点阵，直接输出至横置屏幕。没有视频解码、网格、3D 引擎或 LVGL。画面由程序生成，不依赖原片。
-- `main/airframe.c` 逐层绘制 35 层机身切片。按航向、倾转和展开状态，离线挑出需要的切片像素。机身的旋转、滚转、旋翼和遮挡仍逐帧计算。两侧短舱分别带三片可折叠的桨，倾转上限 48°。展开段用约 2.15 倍的高度间距展示分层。座舱反光随航向变化。
-- `main/scene.h` 将屏幕纵坐标投影为 `(3Y−4Z)/5`，深度为 `(4Y+3Z)/5`。机身、树木、飞屑和花瓣在机身附近共享 200×192 的 8 位深度区。其他区域按场景顺序绘制。草屑不增加深度偏移。
-- `main/terrain.c` 用固定根位、8×8 世界网格和弯曲笔触表现草浪。每块草地最多两簇高草，溪水和石头会减少实际绘制数。反向旋转的两个风场分别作用在草地和溪水上。溪面只更新波峰与碎光，草尖和水纹按同一材质图裁剪。观测站旁的金光经过压缩和世界坐标抖动。
-- `main/scene.c` 让树梢和风向袋响应现在及过去的气流。花瓣随云影变色。镜头由固定时间轴求值，跳转后可重现同一画面。
-- 帧缓存占 153,600 字节，局部深度占 38,400 字节，屏幕直接接收小端 RGB565 数据。开场、观景和战斗时，独立的屏幕任务每次发送 24 行，绘制线程收到对应区域的完成通知后才会改写该区域。任务不可用时自动回退到单任务传输。暂停后无变化时不重画。目标刷新上限为 30 fps，速度随真实经过时间推进。板上每 10 秒输出一次帧率、超时次数、堆和主任务栈信息。
-
-### 观景模式的历史性能对照
-
-机身按姿态排除始终被遮挡的像素，树林按可见的连续色块绘制，草地将反复使用的光照、波形和旋翼风场数据放到片内存储器中。显示控制器直接读取帧缓存，跳过整屏复制与逐像素换序。原有分辨率、26 秒飞行时间、按键和特效全部保留。
-
-用同一份输入将 1.0.0 和 1.1.0 各渲染 1,560 帧。两版小端 RGB565 原始像素流的 SHA-256 均为 `fb416048667f17fc7cead20e129148145dd4d430b07ed84b80a335f6646a1085`。该对比不包含实体面板的色序和显示方向。
-
-## 预览和验证
-
-运行工具前进入项目根目录。主机端需要 C11 编译器、Bash 和 Python 3，预览另需 FFmpeg。以下命令只做测试和导出。
-
-```bash
-./tools/validate.sh --static
-./tools/check_render.sh
-./tools/arcade.sh intro
-./tools/arcade.sh motion
-./tools/arcade.sh skip
-./tools/arcade.sh screens
-./tools/arcade.sh
-./tools/preview.sh 2200 4760 9410 16500
-./tools/preview.sh
-```
-
-`./tools/arcade.sh motion` 把一段模拟倾斜和晃动的传感器读数输入实际滤波器，输出首页姿态预览 `build/motion.mp4`。改动地形或树木素材后，运行 `./tools/menu_art.sh` 重新生成首页背景。
-
-`./tools/arcade.sh intro` 导出从开机到自动进入首页的 `build/intro.mp4`。`./tools/arcade.sh skip` 模拟在 3.2 秒时按确定，导出 `build/skip.mp4`。两段均包含首页画面。测试按 30 帧每秒检查开场全部 780 帧，验证按钮持续显示且不遮挡飞机。
-
-`./tools/arcade.sh screens` 将菜单和各关的代表帧导出为 `build/game-*.png`。`./tools/arcade.sh` 用模拟按键从首页开始通关，写出带音效的 `build/rotor-meadow.mp4`。它按每秒 25 帧采集，使用和设备相同的逻辑、绘制器与混音器，不反映实际屏幕刷新率或音量。主机测试同时覆盖未操作导致的失败、正常按键通关、息屏和设置边界。`tests/test_camera.c` 在三关交替换道，检查机身投影、状态栏遮挡、离场和 DMA 传输期间的帧缓存访问。
-
-激活 ESP-IDF 后，可将 `RV_QEMU` 指向 `qemu-system-riscv32` 并运行 `./tools/perf/arcade.sh`，检查 12 个战斗场景的 RV32 绘制指令数。该结果不包含屏幕传输、音频和系统调度，不能直接换算为真机帧率。
-
-游戏的美术和字幕已随代码提供。需要修改时分别运行 `python3 tools/valley.py`、`python3 tools/sprites.py` 和 `python3 tools/type.py`。最后一项需要 Pillow 及思源黑体 CN 的 Medium 和 Heavy 两个字重，可用 `MEADOW_FONT_DIR` 指定目录。字幕生成时检查字符覆盖，设备端直接绘制 2 位灰度字图。
-
-观景预览复用固件的 C 绘制代码，导出 `build/meadow.mp4`，30 fps，4 倍整数最近邻放大。视频是主机预览，未模拟 LCD 圆角、硬件时序或电量。内存检查按 60 Hz 对整段采样。若本机有 RISC-V 工具链与 QEMU，可将 `RV_CC` 和 `RV_QEMU` 分别指向 `riscv32-esp-elf-gcc` 和 `qemu-system-riscv32`，运行 `tools/perf/run.sh` 比较五个场景的指令数。为方便跨版本比较，CSV 的 `panel_pack` 列在 1.1.0 中只计入圆角处理。该测试使用 virt 机型，不能换算为实机帧率。
-
-`main/*.inc` 已包含在源码中。需要调整美术时再按需运行 `python3 tools/landscape.py`、`python3 tools/brushes.py`、`python3 tools/grove.py`、`python3 tools/airframe.py`。生成器只使用 Python 标准库。机身生成器还会用主机的 C11 编译器运行 `tools/airframe_visibility.c`，根据当前时间轴生成可见像素数据。更改飞行路径后请重新生成。
-
-## 固件
-
-开发基线为 ESP-IDF 5.5.3，ESP32-C3，8 MB Flash，无 PSRAM。沿用 AI Passport 的 BSP、按键保护与镜像校验工具。激活对应的 ESP-IDF 环境后执行完整验证。
+Use ESP-IDF 5.5.3 for the ESP32-C3 with 8 MB of flash. The checked-in artwork and caption bitmaps are ready to build. With the ESP-IDF environment active, run the following commands from the project root.
 
 ```bash
 ./tools/validate.sh
+./tools/check_render.sh
+./tools/arcade.sh screens
 ```
 
-完整镜像位于 `build/FoloToy-AI-Passport-full.bin`，对应的调试文件位于 `build/firmware/<完整镜像的 SHA-256>/`。完整镜像的写入偏移是 `0x0`，会替换现有固件，可能重置 NVS 等数据。应用分区镜像不能单独写入 `0x0`。验证脚本不会刷机。
+Validation runs the host tests, builds and checks the merged image at `build/FoloToy-AI-Passport-full.bin` and archives matching debug files under `build/firmware/`. These commands leave the device untouched. Screen previews require FFmpeg. Use `./tools/arcade.sh intro` and `./tools/arcade.sh motion` for the intro and simulated tilt previews.
 
-真机验收需检查首页体感校准与回正、开场和菜单的独立帧率、开场自动播放、按确定跳过后没有误触发出击、横屏方向与圆角、长按换道、清弹与暂停、扬声器输出、背光和息屏唤醒、重启后设置和最高分是否保留，以及战斗帧率和长期运行稳定性。
+To change captions, edit `tools/type.py` and run `python3 tools/type.py`. The generator uses Pillow and the Medium and Heavy weights of Source Han Sans CN in `MEADOW_FONT_DIR`. It verifies glyph coverage and caption dimensions before writing `main/type.inc`.
+
+## Rendering
+
+The same C renderer drives host previews and the 320 × 240 RGB565 display. It projects 35 layers of aircraft sprites into a local depth buffer. Grass and water sample the same rotor wash field. A precomputed valley background keeps most of the menu static while the aircraft responds to motion.
